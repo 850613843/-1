@@ -1,0 +1,48 @@
+{
+  "name": "linjian-layout",
+  "version": "1.0.0",
+  "description": "临建布置 · 3D 场布编辑 + DXF 出图",
+  "main": "electron-main.js",
+  "private": true,
+  "author": "Linjian Layout",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.linjian.layout",
+    "productName": "临建布置",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "index.html",
+      "electron-main.js",
+      "preload.js",
+      "assets/**/*",
+      "src/**/*",
+      "vendor/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "signAndEditExecutable": false,
+      "icon": "build/icon.ico",
+      "artifactName": "临建布置-${version}-便携版.${ext}"
+    },
+    "portable": {
+      "artifactName": "临建布置-${version}-便携版.${ext}",
+      "requestExecutionLevel": "user"
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  }
+}

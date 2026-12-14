@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>临建布置 · 3D 场布 + DXF 出图</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="viewport"></canvas>
+
+  <header id="hud-top">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 3 21 21H3z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 8v8" stroke="currentColor" stroke-width="1.6"/></svg>
+      </div>
+      <div class="brand-text">
+        <h1>临建布置</h1>
+        <p>SITE LAYOUT · 3D 场布 → DXF 出图</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="btn ghost" id="btn-fit">适应窗口 F</button>
+      <button class="btn ghost" id="btn-view">正交 / 透视</button>
+      <span class="save-state" id="save-state" title="方案自动保存在本机浏览器中；导出方案可长期留存">未保存</span>
+      <button class="btn primary" id="btn-dxf">导出施工总平面图 DXF</button>
+    </div>
+  </header>
+
+  <nav id="stage-bar" aria-label="施工阶段切换">
+    <span class="stage-label">施工阶段</span>
+    <div class="stage-tabs" id="stage-tabs"></div>
+    <button class="stage-add" id="btn-stage-add" title="新建阶段">＋</button>
+    <button class="stage-manage" id="btn-stage-manage">管理</button>
+  </nav>
+
+  <aside id="panel">
+    <div class="panel-head">
+      <div>
+        <h2>施工总平面布置</h2>
+        <p>SITE LAYOUT EDITOR</p>
+      </div>
+      <button class="icon-btn" id="btn-collapse" title="收起面板">—</button>
+    </div>
+
+    <div class="panel-tabs" id="panel-tabs">
+      <button class="ptab active" data-pane="lib">构件</button>
+      <button class="ptab" data-pane="arrange">布置</button>
+      <button class="ptab" data-pane="sheet">图纸</button>
+    </div>
+
+    <div class="panel-body" id="panel-body">
+      <!-- ---------- 构件 ---------- -->
+      <div class="pane active" data-pane="lib">
+        <div class="lib-search">
+          <input type="search" id="lib-search" placeholder="搜索构件，如 宿舍 / 塔吊 / 洗车">
+          <em id="lib-count"></em>
+        </div>
+        <div class="lib" id="lib"></div>
+      </div>
+
+      <!-- ---------- 布置 ---------- -->
+      <div class="pane" data-pane="arrange">
+        <section class="stage-guide" id="stage-guide">
+          <div class="sec-title"><span>本阶段要点</span><em id="stage-index"></em></div>
+          <p class="stage-work" id="stage-work"></p>
+          <div class="stage-suggest" id="stage-suggest"></div>
+          <div class="stage-focus" id="stage-focus"></div>
+        </section>
+
+        <section>
+          <div class="sec-title"><span>场地形状</span><em id="site-info"></em></div>
+          <div class="shapes" id="shapes"></div>
+          <p class="tip">金球拖角点 · 青球加角点 · 右键金球删角点</p>
+          <div class="num-row two">
+            <label>场地长<input type="number" id="site-w" step="1" min="5" value="80"></label>
+            <label>场地宽<input type="number" id="site-d" step="1" min="5" value="60"></label>
+          </div>
+        </section>
+
+        <section>
+          <div class="sec-title"><span>人数与指标</span><em id="staff-info">—</em></div>
+          <div class="num-row two">
+            <label>管理人员<input type="number" id="in-managers" step="1" min="0" value="20"></label>
+            <label>高峰劳动力<input type="number" id="in-workers" step="10" min="0" value="200"></label>
+          </div>
+          <div class="num-row two">
+            <label>围挡高度
+              <select id="fence-h">
+                <option value="1.8">1.8 m（常用最低）</option>
+                <option value="2" selected>2.0 m（一般）</option>
+                <option value="2.5">2.5 m（市区）</option>
+                <option value="4">4.0 m（主干道）</option>
+              </select>
+            </label>
+            <label>临建级别
+              <select id="site-level">
+                <option value="特级">特级</option>
+                <option value="一级">一级</option>
+                <option value="二级" selected>二级</option>
+                <option value="三级">三级</option>
+              </select>
+            </label>
+          </div>
+          <button class="mini wide" id="btn-needs">按人数计算需求清单</button>
+          <div class="needs-box" id="needs-box" hidden></div>
+        </section>
+
+        <section>
+          <div class="sec-title"><span>场内道路</span><em id="road-info">共 0 段</em></div>
+          <div class="road-row">
+            <button class="mini wide" id="btn-road">＋ 画道路</button>
+            <label class="range-label">宽 <b id="road-w-val">4.5</b> m
+              <input type="range" id="road-w" min="2" max="8" step="0.5" value="4.5">
+            </label>
+          </div>
+          <p class="tip">逐点单击画线，<kbd>Enter</kbd> 完成 / <kbd>Esc</kbd> 取消。选中道路可拖顶点改形状。</p>
+        </section>
+
+        <section>
+          <div class="sec-title"><span>功能分区</span><em id="zone-info">0 个区</em></div>
+          <div class="num-row two">
+            <label>分区类型
+              <select id="zone-kind">
+                <option value="site">施工生产区</option>
+                <option value="office">办公区</option>
+                <option value="living">生活区</option>
+              </select>
+            </label>
+            <label>&nbsp;<button class="mini wide" id="btn-zone">＋ 画分区边界</button></label>
+          </div>
+          <div class="zone-list" id="zone-list"></div>
+          <p class="tip">沿分区边界逐点单击，<kbd>Enter</kbd> 闭合 / <kbd>Esc</kbd> 取消。分区用于面积统计与出图，不改变构件本身。</p>
+        </section>
+
+        <section>
+          <div class="sec-title"><span>快速布置模板</span><em>标准院落</em></div>
+          <div class="tpl-row">
+            <button class="mini" data-tpl="office">办公区院落</button>
+            <button class="mini" data-tpl="living">生活区院落</button>
+          </div>
+          <div class="tpl-row">
+            <button class="mini" data-tpl="site">生产区配套</button>
+            <button class="mini" id="btn-compare">方案对比</button>
+          </div>
+          <p class="tip">按当前红线自动寻找空位整体插入，插入后可框选成组拖动；模板只是起点，请按实际调整。</p>
+        </section>
+
+        <section>
+          <div class="sec-title"><span>对齐选项</span></div>
+          <label class="switch">
+            <input type="checkbox" id="snap-grid" checked>
+            <span class="slider"></span>
+            <span class="switch-label">0.5 m 网格吸附</span>
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="snap-rot" checked>
+            <span class="slider"></span>
+            <span class="switch-label">旋转 15° 步进</span>
+          </label>
+        </section>
+      </div>
+
+      <!-- ---------- 图纸 ---------- -->
+      <div class="pane" data-pane="sheet">
+        <section>
+          <div class="sec-title"><span>当前阶段图签</span><em>独立保存</em></div>
+          <label class="stage-field">阶段名称<input type="text" id="stage-name" maxlength="40"></label>
+          <div class="num-row two" style="margin-top:6px">
+            <label>图号<input type="text" id="stage-sheet" maxlength="30"></label>
+            <label>出图日期<input type="date" id="stage-date"></label>
+          </div>
+          <p class="tip">红线、底图和项目图签为所有阶段共享；人数、围挡、道路和构件按阶段独立。</p>
+        </section>
+
+        <section>
+          <div class="sec-title"><span>项目图签</span><em>所有阶段共享</em></div>
+          <label class="stage-field">工程名称 / 总承包单位<input type="text" id="meta-unit" maxlength="70"></label>
+          <div class="num-row two" style="margin-top:6px">
+            <label>期次 / 说明<input type="text" id="meta-project" maxlength="30"></label>
+            <label>施工单位<input type="text" id="meta-company" maxlength="40"></label>
+          </div>
+          <div class="num-row three" style="margin-top:6px">
+            <label>设计<input type="text" id="meta-designer" maxlength="20"></label>
+            <label>制图<input type="text" id="meta-drafter" maxlength="20"></label>
+            <label>审核<input type="text" id="meta-checker" maxlength="20"></label>
+          </div>
+        </section>
+
+        <section>
+          <div class="sec-title"><span>底图</span><em id="bm-state">未导入</em></div>
+          <button class="mini wide" id="btn-bm">导入 DWG / DXF 底图</button>
+          <input type="file" id="file-dxf" accept=".dxf,.dwg" hidden>
+          <p class="tip" id="bm-tip">桌面版可直接选 .dwg，程序会自动调用本机 CAD 转成 DXF；浏览器打开时请先另存为 DXF。</p>
+          <div class="num-row two" style="margin-top:8px">
+            <label>图形单位
+              <select id="bm-unit">
+                <option value="0.001">毫米</option>
+                <option value="0.01">厘米</option>
+                <option value="1">米</option>
+              </select>
+            </label>
+            <label>旋转角度
+              <select id="bm-rot">
+                <option value="0">0°</option>
+                <option value="1.5708">90°</option>
+                <option value="3.1416">180°</option>
+                <option value="4.7124">270°</option>
+              </select>
+            </label>
+          </div>
+          <div class="sel-actions">
+            <button class="mini" id="bm-center">居中</button>
+            <button class="mini" id="bm-move">拖动对齐</button>
+            <button class="mini danger" id="bm-clear">清除</button>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="bm-show" checked>
+            <span class="slider"></span>
+            <span class="switch-label">显示底图</span>
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="bm-export">
+            <span class="slider"></span>
+            <span class="switch-label">出图时包含底图</span>
+          </label>
+        </section>
+      </div>
+    </div>
+  </aside>
+
+  <div id="right-col">
+    <section id="sec-selection" class="inspector">
+      <div class="sec-title"><span>选中对象</span><em id="sel-name">未选中</em></div>
+      <div class="sel-empty" id="sel-empty">点击场景中的构件进行编辑</div>
+      <div class="sel-body" id="sel-body" hidden>
+        <div class="num-row">
+          <label>宽 (X)<input type="number" id="in-w" step="0.5" min="0.5"></label>
+          <label>长 (Z)<input type="number" id="in-d" step="0.5" min="0.5"></label>
+          <label>高 (Y)<input type="number" id="in-h" step="0.5" min="0.2"></label>
+        </div>
+        <div class="num-row three">
+          <label>X 坐标<input type="number" id="in-x" step="0.5"></label>
+          <label>Z 坐标<input type="number" id="in-z" step="0.5"></label>
+          <label>旋转°<input type="number" id="in-rot" step="15"></label>
+        </div>
+        <div class="param-box" id="param-rows" hidden></div>
+        <div class="sel-actions">
+          <button class="mini" data-act="rot">旋转 <kbd>R</kbd></button>
+          <button class="mini" data-act="dup">复制 <kbd>D</kbd></button>
+          <button class="mini danger" data-act="del">删除 <kbd>Del</kbd></button>
+        </div>
+      </div>
+    </section>
+
+    <aside id="metrics">
+      <div class="m-head">场地指标</div>
+      <div class="m-row"><span>场地面积</span><b id="m-area">—</b></div>
+      <div class="m-row"><span>建筑占地</span><b id="m-foot">—</b></div>
+      <div class="m-row"><span>占地率</span><b id="m-rate">—</b></div>
+      <div class="m-row"><span>办公面积</span><b id="m-office">—</b></div>
+      <div class="m-row"><span>宿舍面积</span><b id="m-dorm">—</b></div>
+      <div class="m-row"><span>食堂面积</span><b id="m-canteen">—</b></div>
+      <div class="m-row"><span>构件数量</span><b id="m-count">—</b></div>
+      <div class="m-row"><span>塔吊覆盖</span><b id="m-crane">—</b></div>
+      <div class="m-row"><span>施工 / 办公 / 生活</span><b id="m-zones">未分区</b></div>
+      <div class="m-checks" id="m-checks"></div>
+    </aside>
+  </div>
+
+  <footer id="toolbar">
+    <button class="tool" data-tool="select" title="选择 / 移动 (1)">选择<kbd>1</kbd></button>
+    <span class="sep"></span>
+    <button class="tool" id="tb-undo" title="撤销 (Ctrl+Z)">撤销<kbd>Ctrl+Z</kbd></button>
+    <button class="tool" id="tb-redo" title="重做 (Ctrl+Y)">重做</button>
+    <span class="sep"></span>
+    <button class="tool" id="tb-del">删除<kbd>Del</kbd></button>
+    <button class="tool" id="tb-dup">复制<kbd>D</kbd></button>
+    <button class="tool" id="tb-rot">旋转<kbd>R</kbd></button>
+    <span class="sep"></span>
+    <button class="tool" id="tb-measure" title="测量两点距离 (M)">测量<kbd>M</kbd></button>
+    <button class="tool" id="tb-lock" title="锁定 / 解锁选中构件">锁定</button>
+    <button class="tool" id="tb-hide" title="隐藏选中构件">隐藏</button>
+    <button class="tool" id="tb-show" title="显示全部并解锁">全部显示</button>
+    <span class="sep" id="align-sep" hidden></span>
+    <button class="tool" id="tb-align-l" hidden title="按最左对齐（以最后选中为基准）">左齐</button>
+    <button class="tool" id="tb-align-cx" hidden title="按中心线水平对齐">水平居中</button>
+    <button class="tool" id="tb-align-r" hidden title="按最右对齐">右齐</button>
+    <button class="tool" id="tb-align-t" hidden title="按最上对齐">上齐</button>
+    <button class="tool" id="tb-align-cy" hidden title="按中心线垂直对齐">垂直居中</button>
+    <button class="tool" id="tb-align-b" hidden title="按最下对齐">下齐</button>
+    <span class="sep"></span>
+    <button class="tool" id="tb-dxf">出图 DXF</button>
+    <button class="tool" id="tb-png">截图</button>
+    <button class="tool" id="tb-json-out">导出方案</button>
+    <button class="tool" id="tb-json-in">导入方案</button>
+    <input type="file" id="file-json" accept=".json" hidden>
+    <span class="sep"></span>
+    <span class="hint" id="hint">滚轮缩放 · 左键拖空白旋转 · 右键平移</span>
+  </footer>
+
+  <div class="modal-mask" id="stage-modal" hidden>
+    <div class="stage-modal">
+      <div class="modal-head">
+        <div><h3>阶段管理</h3><p>阶段可重叠、可搭接，顺序仅用于出图目录，不代表强制施工流程。</p></div>
+        <button class="icon-btn" id="stage-modal-close">×</button>
+      </div>
+      <div class="stage-new-grid" id="stage-new-grid"></div>
+      <div class="modal-subtitle">已有阶段</div>
+      <div class="stage-manage-list" id="stage-manage-list"></div>
+      <div class="modal-foot">
+        <button class="btn ghost" id="btn-stage-copy">复制当前阶段</button>
+        <button class="btn primary" id="stage-modal-done">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-mask" id="cmp-modal" hidden>
+    <div class="stage-modal">
+      <div class="modal-head">
+        <div><h3>方案对比</h3><p>比较当前阶段与指定阶段：构件数量、面积与道路差异。</p></div>
+        <button class="icon-btn" id="cmp-close">×</button>
+      </div>
+      <div class="num-row two">
+        <label>对比阶段<select id="cmp-stage"></select></label>
+        <label>&nbsp;<button class="mini wide" id="btn-cmp-run">开始对比</button></label>
+      </div>
+      <div id="cmp-body" class="cmp-body"></div>
+      <div class="modal-foot">
+        <button class="btn primary" id="cmp-done">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-mask" id="rename-modal" hidden>
+    <div class="stage-modal" style="width:min(420px,calc(100vw - 40px));max-height:none">
+      <div class="modal-head"><div><h3>阶段改名</h3><p>仅修改本阶段名称，不影响构件和出图数据。</p></div></div>
+      <label class="stage-field">阶段名称<input type="text" id="rename-input" maxlength="40"></label>
+      <div class="modal-foot">
+        <button class="btn ghost" id="rename-cancel">取消</button>
+        <button class="btn primary" id="rename-ok">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="src/catalog.js"></script>
+<script src="src/project.js"></script>
+<script src="src/standards.js"></script>
+<script src="src/dxf-writer.js"></script>
+<script src="src/dxf-import.js"></script>
+<script src="src/drawing.js"></script>
+<script src="src/scene3d.js"></script>
+<script src="src/visual-kit.js"></script>
+<script src="src/architecture.js"></script>
+<script src="src/machines.js"></script>
+<script src="src/site-props.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>
